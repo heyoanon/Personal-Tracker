@@ -1,6 +1,6 @@
-# Personal Tracker
+# BudgeIt
 
-Personal Tracker is a Java Swing application for recording income, expenses,
+BudgeIt is a Java Swing application for recording income, expenses,
 categories, budgets, no-spend days, and expense reflections.
 
 ## Requirements
