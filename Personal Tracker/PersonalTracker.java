@@ -179,8 +179,29 @@ public class PersonalTracker {
         System.out.print("Enter the Month and Year: ");
         String date = sc.nextLine();
         System.out.print("Enter your Monthly Income:  ");
+
         double monthlyIncome = sc.nextDouble();
-        sc.nextLine();
+
+        while (true) {
+
+            if (sc.hasNextDouble()) {
+
+                monthlyIncome = sc.nextDouble();
+                sc.nextLine();
+
+                if (monthlyIncome >= 0) {
+                    break;
+                }
+
+                System.out.println("Income cannot be negative. Please try again.");
+            } else {
+
+                System.out.println("Invalid input. Please enter a number.");
+                sc.nextLine();
+            }
+
+            System.out.print("Enter your Monthly Income: ");
+        }
 
         List<Category> categories = new ArrayList<>();
         String addAnotherCategory;
