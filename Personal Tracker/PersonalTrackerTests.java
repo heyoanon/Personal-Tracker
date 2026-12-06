@@ -1,6 +1,7 @@
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
+import java.awt.Color;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -8,8 +9,13 @@ import java.time.YearMonth;
 import java.util.HashSet;
 import java.util.Set;
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JTabbedPane;
+import javax.swing.JTable;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+import javax.swing.border.CompoundBorder;
+import javax.swing.border.MatteBorder;
 
 public class PersonalTrackerTests {
     public static void main(String[] args) throws Exception {
@@ -134,9 +140,16 @@ public class PersonalTrackerTests {
             System.out.println("GUI navigation smoke test skipped: environment is headless.");
             return;
         }
+        PersonalTrackerService service = new PersonalTrackerService(new TrackerData());
+        Category food = service.addCategory("Food", "", 100);
+        YearMonth month = YearMonth.now();
+        service.saveTransaction(null, "Income", 200, month.atDay(1), "Pay", null, null);
+        service.saveTransaction(null, "Expense", 95, month.atDay(2),
+                "Groceries", food.getId(), SpendingReflection.NECESSARY);
+
         SwingUtilities.invokeAndWait(() -> {
             PersonalTrackerFrame frame = new PersonalTrackerFrame(
-                    new PersonalTrackerService(new TrackerData()),
+                    service,
                     new TrackerStorage(java.nio.file.Paths.get(
                             System.getProperty("java.io.tmpdir"), "tracker-ui-test.ser")));
             JTabbedPane tabs = (JTabbedPane) frame.getContentPane().getComponent(0);
@@ -156,8 +169,142 @@ public class PersonalTrackerTests {
             check(buttons.contains("Edit Selected"), "Edit action button is present.");
             check(buttons.contains("Delete Selected"), "Delete action button is present.");
             check(buttons.contains("Record No-Spend Day"), "No-spend action button is present.");
+
+            tabs.setSelectedIndex(0);
+            check(new Color(0xF5, 0xF3, 0xEC).equals(
+                    UIManager.getColor("Panel.background")), "Warm Ivory UI default.");
+            check(new Color(0x17, 0x3F, 0x35).equals(
+                    UIManager.getColor("Button.background")), "Forest Green button default.");
+            check(new Color(0xD9, 0xB9, 0x78).equals(
+                    UIManager.getColor("Button.focus")), "Muted Gold focus default.");
+            check(new Color(0xF5, 0xF3, 0xEC).equals(
+                    UIManager.getColor("OptionPane.background")), "Dialog background default.");
+            check(new Color(0xA8, 0xBF, 0xA8).equals(
+                    tabs.getBackgroundAt(0)), "Selected tab uses Sage Green.");
+            check(new Color(0x17, 0x3F, 0x35).equals(
+                    tabs.getBackgroundAt(1)), "Unselected tab uses Forest Green.");
+
+            JTable categoryTable = findTable((Container) tabs.getComponentAt(2));
+            check(categoryTable != null, "Category table exists.");
+            Component nearLimitCell = categoryTable.getCellRenderer(0, 3)
+                    .getTableCellRendererComponent(
+                            categoryTable, categoryTable.getValueAt(0, 3),
+                            false, false, 0, 3);
+            check(new Color(0xD9, 0xA4, 0x41).equals(
+                    statusBorderColor(nearLimitCell)), "Near-budget cell uses Warning Amber.");
+
+            JTable transactionTable = findTable((Container) tabs.getComponentAt(1));
+            check(transactionTable != null, "Transaction table exists.");
+            Component incomeCell = transactionTable.getCellRenderer(0, 1)
+                    .getTableCellRendererComponent(
+                            transactionTable, transactionTable.getValueAt(0, 1),
+                            false, false, 0, 1);
+            check(new Color(0x23, 0x84, 0x5B).equals(
+                    statusBorderColor(incomeCell)), "Income cell uses Success Green.");
+            Component expenseCell = transactionTable.getCellRenderer(1, 1)
+                    .getTableCellRendererComponent(
+                            transactionTable, transactionTable.getValueAt(1, 1),
+                            false, false, 1, 1);
+            check(new Color(0xC7, 0x5B, 0x55).equals(
+                    statusBorderColor(expenseCell)), "Expense cell uses Expense Red.");
+
+            JLabel incomeValue = findLabel(frame.getContentPane(), "200.00");
+            JLabel expenseValue = findLabel(frame.getContentPane(), "95.00");
+            JLabel balanceValue = findLabel(frame.getContentPane(), "105.00");
+            JLabel allowanceValue = findLabel(
+                    frame.getContentPane(), moneyForTest(service.getSuggestedWeeklyAllowance(month)));
+            check(incomeValue != null
+                            && new Color(0x23, 0x84, 0x5B).equals(incomeValue.getForeground()),
+                    "Dashboard income metric uses Success Green.");
+            check(expenseValue != null
+                            && new Color(0xC7, 0x5B, 0x55).equals(expenseValue.getForeground()),
+                    "Dashboard expense metric uses Expense Red.");
+            check(balanceValue != null
+                            && new Color(0x23, 0x84, 0x5B).equals(balanceValue.getForeground()),
+                    "Positive balance uses Success Green.");
+            check(allowanceValue != null
+                            && new Color(0x64, 0x85, 0xB5).equals(allowanceValue.getForeground()),
+                    "Weekly allowance metric uses Information Blue.");
+
+            JButton addCategory = findButton(frame.getContentPane(), "Add Category");
+            check(addCategory != null, "Primary category button exists.");
+            Color baseButton = addCategory.getBackground();
+            addCategory.getModel().setRollover(true);
+            Color hoverButton = addCategory.getBackground();
+            check(!baseButton.equals(hoverButton), "Button hover state changes color.");
+            addCategory.getModel().setRollover(false);
+            addCategory.getModel().setArmed(true);
+            addCategory.getModel().setPressed(true);
+            Color pressedButton = addCategory.getBackground();
+            check(!baseButton.equals(pressedButton), "Button pressed state changes color.");
+            addCategory.getModel().setPressed(false);
+            addCategory.getModel().setArmed(false);
+
             frame.dispose();
         });
+    }
+
+    private static JTable findTable(Container parent) {
+        for (Component component : parent.getComponents()) {
+            if (component instanceof JTable) {
+                return (JTable) component;
+            }
+            if (component instanceof Container) {
+                JTable table = findTable((Container) component);
+                if (table != null) {
+                    return table;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static JLabel findLabel(Container parent, String text) {
+        for (Component component : parent.getComponents()) {
+            if (component instanceof JLabel && text.equals(((JLabel) component).getText())) {
+                return (JLabel) component;
+            }
+            if (component instanceof Container) {
+                JLabel label = findLabel((Container) component, text);
+                if (label != null) {
+                    return label;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static JButton findButton(Container parent, String text) {
+        for (Component component : parent.getComponents()) {
+            if (component instanceof JButton && text.equals(((JButton) component).getText())) {
+                return (JButton) component;
+            }
+            if (component instanceof Container) {
+                JButton button = findButton((Container) component, text);
+                if (button != null) {
+                    return button;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Color statusBorderColor(Component component) {
+        if (!(component instanceof JLabel)) {
+            return null;
+        }
+        javax.swing.border.Border border = ((JLabel) component).getBorder();
+        if (border instanceof CompoundBorder) {
+            javax.swing.border.Border outside = ((CompoundBorder) border).getOutsideBorder();
+            if (outside instanceof MatteBorder) {
+                return ((MatteBorder) outside).getMatteColor();
+            }
+        }
+        return null;
+    }
+
+    private static String moneyForTest(double value) {
+        return String.format(java.util.Locale.US, "%.2f", value);
     }
 
     private static void collectButtons(Container parent, Set<String> labels) {

@@ -5,6 +5,7 @@ import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
@@ -12,6 +13,7 @@ import java.util.List;
 import javax.swing.JButton;
 import javax.swing.BorderFactory;
 import javax.swing.JComboBox;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -21,8 +23,11 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.UIManager;
+import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.border.LineBorder;
+import javax.swing.table.DefaultTableCellRenderer;
 
 public class PersonalTrackerFrame extends JFrame {
     private static final long serialVersionUID = 1L;
@@ -40,12 +45,20 @@ public class PersonalTrackerFrame extends JFrame {
     private static final Font BODY_FONT = new Font("SansSerif", Font.PLAIN, 14);
     private static final Font HEADING_FONT = new Font("SansSerif", Font.BOLD, 20);
 
+    static {
+        installLookAndFeelDefaults();
+    }
+
     private final PersonalTrackerService service;
     private final TrackerStorage storage;
     private final JComboBox<YearMonth> monthSelector = new JComboBox<>();
     private final JTextArea dashboardText = readOnlyArea();
     private final JTextArea reflectionText = readOnlyArea();
     private final JTextArea noSpendText = readOnlyArea();
+    private final JLabel incomeMetric = new JLabel();
+    private final JLabel expenseMetric = new JLabel();
+    private final JLabel balanceMetric = new JLabel();
+    private final JLabel allowanceMetric = new JLabel();
     private JTable categoryTable;
     private final DefaultTableModel categoryModel = tableModel(
             "Category", "Description", "Monthly limit", "Spent this month", "Remaining");
@@ -100,9 +113,19 @@ public class PersonalTrackerFrame extends JFrame {
         monthPanel.add(monthSelector);
         top.add(monthPanel, BorderLayout.EAST);
         panel.add(top, BorderLayout.NORTH);
+        JPanel metrics = new JPanel(new GridLayout(1, 4, 10, 0));
+        metrics.setOpaque(false);
+        metrics.add(metricCard("Recorded income", incomeMetric, SUCCESS_GREEN));
+        metrics.add(metricCard("Recorded expenses", expenseMetric, EXPENSE_RED));
+        metrics.add(metricCard("Remaining balance", balanceMetric, SAGE_GREEN));
+        metrics.add(metricCard("Weekly allowance", allowanceMetric, INFORMATION_BLUE));
+        JPanel content = new JPanel(new BorderLayout(0, 10));
+        content.setOpaque(false);
+        content.add(metrics, BorderLayout.NORTH);
         JScrollPane scroll = new JScrollPane(dashboardText);
         scroll.setBorder(BorderFactory.createLineBorder(BORDER_COLOR));
-        panel.add(scroll, BorderLayout.CENTER);
+        content.add(scroll, BorderLayout.CENTER);
+        panel.add(content, BorderLayout.CENTER);
         stylePage(panel);
         return panel;
     }
@@ -163,6 +186,7 @@ public class PersonalTrackerFrame extends JFrame {
         addButton(buttons, "Remove Date", () -> removeNoSpendDay());
         panel.add(buttons, BorderLayout.SOUTH);
         stylePage(panel);
+        noSpendText.setForeground(FOREST_GREEN);
         return panel;
     }
 
@@ -196,6 +220,8 @@ public class PersonalTrackerFrame extends JFrame {
                 profileId.getText(), profileName.getText(), profileEmail.getText())));
         panel.add(save, BorderLayout.SOUTH);
         stylePage(panel);
+        profileId.setBackground(SAGE_GREEN);
+        profileId.setForeground(FOREST_GREEN);
         return panel;
     }
 
@@ -213,6 +239,7 @@ public class PersonalTrackerFrame extends JFrame {
     }
 
     private void refreshDashboard(MonthlySummary summary, YearMonth month) {
+        double weeklyAllowance = service.getSuggestedWeeklyAllowance(month);
         StringBuilder text = new StringBuilder();
         text.append("Welcome, ").append(service.getUser().getName()).append("\n");
         text.append("Period: ").append(month).append("\n\n");
@@ -220,7 +247,7 @@ public class PersonalTrackerFrame extends JFrame {
         text.append("Recorded expenses: ").append(money(summary.getTotalExpenses())).append("\n");
         text.append("Remaining balance: ").append(money(summary.getRemainingBalance())).append("\n");
         text.append("Suggested weekly allowance: ")
-                .append(money(service.getSuggestedWeeklyAllowance(month))).append("\n");
+                .append(money(weeklyAllowance)).append("\n");
         text.append("No-spend days this month: ").append(summary.getNoSpendDays()).append("\n\n");
         text.append("Category budgets (based on recorded expenses):\n");
         double totalLimits = 0;
@@ -234,6 +261,15 @@ public class PersonalTrackerFrame extends JFrame {
                     .append("\n");
         }
         text.append("Total category limits: ").append(money(totalLimits));
+        incomeMetric.setText(money(summary.getTotalIncome()));
+        expenseMetric.setText(money(summary.getTotalExpenses()));
+        balanceMetric.setText(money(summary.getRemainingBalance()));
+        allowanceMetric.setText(money(weeklyAllowance));
+        incomeMetric.setForeground(SUCCESS_GREEN);
+        expenseMetric.setForeground(EXPENSE_RED);
+        balanceMetric.setForeground(summary.getRemainingBalance() >= 0
+                ? SUCCESS_GREEN : EXPENSE_RED);
+        allowanceMetric.setForeground(INFORMATION_BLUE);
         dashboardText.setText(text.toString());
         dashboardText.setCaretPosition(0);
     }
@@ -244,8 +280,8 @@ public class PersonalTrackerFrame extends JFrame {
             double spent = summary.getExpensesForCategory(category);
             categoryModel.addRow(new Object[] {
                 category.getCategoryName(), category.getDescription(),
-                money(category.getMonthlyBudgetLimit()), money(spent),
-                money(category.getMonthlyBudgetLimit() - spent)
+                category.getMonthlyBudgetLimit(), spent,
+                category.getMonthlyBudgetLimit() - spent
             });
         }
     }
@@ -259,7 +295,7 @@ public class PersonalTrackerFrame extends JFrame {
                     ? ((ExpenseTransaction) transaction).getReflection().toString() : "--";
             transactionModel.addRow(new Object[] {
                 transaction.getDate(), transaction.getTransactionType(),
-                transaction.getDescription(), category, reflection, money(transaction.getAmount())
+                transaction.getDescription(), category, reflection, transaction.getAmount()
             });
         }
     }
@@ -514,6 +550,23 @@ public class PersonalTrackerFrame extends JFrame {
         return area;
     }
 
+    private JPanel metricCard(String title, JLabel value, Color accent) {
+        JPanel card = new JPanel(new GridLayout(2, 1, 0, 4));
+        card.setBackground(PANEL_WHITE);
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 4, 0, 0, accent),
+                new EmptyBorder(10, 12, 10, 12)));
+
+        JLabel titleLabel = new JLabel(title);
+        titleLabel.setFont(BODY_FONT);
+        titleLabel.setForeground(CHARCOAL);
+        value.setFont(BODY_FONT.deriveFont(Font.BOLD, 20f));
+        value.setForeground(accent);
+        card.add(titleLabel);
+        card.add(value);
+        return card;
+    }
+
     private static DefaultTableModel tableModel(String... columns) {
         return new DefaultTableModel(columns, 0) {
             private static final long serialVersionUID = 1L;
@@ -547,7 +600,9 @@ public class PersonalTrackerFrame extends JFrame {
         subtitleLabel.setForeground(CHARCOAL);
         header.add(titleLabel);
         header.add(subtitleLabel);
-        header.setBorder(BorderFactory.createEmptyBorder(0, 0, 6, 0));
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 2, 0, MUTED_GOLD),
+                BorderFactory.createEmptyBorder(0, 0, 6, 0)));
         return header;
     }
 
@@ -577,18 +632,29 @@ public class PersonalTrackerFrame extends JFrame {
                 if (component instanceof JTextField) {
                     ((JTextField) component).setBorder(BorderFactory.createCompoundBorder(
                             new LineBorder(BORDER_COLOR, 1),
-                            BorderFactory.createEmptyBorder(4, 7, 4, 7)));
+                            new EmptyBorder(4, 7, 4, 7)));
+                    ((JTextField) component).setCaretColor(FOREST_GREEN);
+                    ((JTextField) component).setSelectionColor(SAGE_GREEN);
+                    ((JTextField) component).setSelectedTextColor(FOREST_GREEN);
+                } else {
+                    styleComboBox((JComboBox<?>) component);
                 }
             } else if (component instanceof JTextArea) {
                 component.setFont(BODY_FONT);
                 component.setForeground(CHARCOAL);
                 component.setBackground(PANEL_WHITE);
+                ((JTextArea) component).setCaretColor(FOREST_GREEN);
+                ((JTextArea) component).setSelectionColor(SAGE_GREEN);
+                ((JTextArea) component).setSelectedTextColor(FOREST_GREEN);
             } else if (component instanceof JButton) {
                 styleButton((JButton) component);
             } else if (component instanceof JScrollPane) {
                 JScrollPane scroll = (JScrollPane) component;
                 scroll.setBorder(new LineBorder(BORDER_COLOR, 1));
+                scroll.getViewport().setOpaque(true);
                 scroll.getViewport().setBackground(PANEL_WHITE);
+                scroll.getVerticalScrollBar().setBackground(WARM_IVORY);
+                scroll.getHorizontalScrollBar().setBackground(WARM_IVORY);
                 Component view = scroll.getViewport().getView();
                 if (view instanceof JTable) {
                     styleTable((JTable) view);
@@ -602,6 +668,28 @@ public class PersonalTrackerFrame extends JFrame {
         }
     }
 
+    private void styleComboBox(JComboBox<?> comboBox) {
+        comboBox.setOpaque(true);
+        comboBox.setBorder(new LineBorder(BORDER_COLOR, 1));
+        comboBox.setFocusable(true);
+        comboBox.setRenderer(new DefaultListCellRenderer() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public Component getListCellRendererComponent(
+                    javax.swing.JList<?> list, Object value, int index,
+                    boolean selected, boolean cellHasFocus) {
+                super.getListCellRendererComponent(
+                        list, value, index, selected, cellHasFocus);
+                setFont(BODY_FONT);
+                setBackground(selected ? SAGE_GREEN : PANEL_WHITE);
+                setForeground(FOREST_GREEN);
+                setBorder(new EmptyBorder(4, 7, 4, 7));
+                return this;
+            }
+        });
+    }
+
     private void styleTable(JTable table) {
         table.setFont(BODY_FONT);
         table.setForeground(CHARCOAL);
@@ -613,34 +701,52 @@ public class PersonalTrackerFrame extends JFrame {
         table.setFillsViewportHeight(true);
         table.setShowVerticalLines(false);
         table.setIntercellSpacing(new Dimension(1, 1));
+        table.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+        table.setDefaultRenderer(Object.class, new FinanceCellRenderer());
+        table.setDefaultRenderer(Number.class, new FinanceCellRenderer());
         table.getTableHeader().setFont(BODY_FONT.deriveFont(Font.BOLD));
         table.getTableHeader().setForeground(FOREST_GREEN);
         table.getTableHeader().setBackground(SAGE_GREEN);
+        table.getTableHeader().setOpaque(true);
         table.getTableHeader().setPreferredSize(new Dimension(0, 32));
     }
 
     private void styleButton(JButton button) {
         String label = button.getText();
         Color background = FOREST_GREEN;
+        Color foreground = WARM_IVORY;
         if (label != null && label.startsWith("Delete")) {
             background = EXPENSE_RED;
-        } else if ("Remove Date".equals(label)) {
-            background = WARNING_AMBER;
-        } else if ("Edit Selected".equals(label)) {
-            background = INFORMATION_BLUE;
+            foreground = Color.WHITE;
         } else if ("Save Profile".equals(label)) {
             background = SUCCESS_GREEN;
-        } else if ("Record No-Spend Day".equals(label)) {
-            background = MUTED_GOLD;
+            foreground = Color.WHITE;
+        } else if ("Record No-Spend Day".equals(label)
+                || "Remove Date".equals(label)) {
+            background = SAGE_GREEN;
+            foreground = FOREST_GREEN;
         }
+        final Color buttonBackground = background;
         button.setFont(BODY_FONT.deriveFont(Font.BOLD));
-        button.setForeground(Color.WHITE);
+        button.setForeground(foreground);
         button.setBackground(background);
         button.setOpaque(true);
-        button.setFocusPainted(false);
+        button.setRolloverEnabled(true);
+        button.setFocusPainted(true);
+        button.setMargin(new Insets(7, 12, 7, 12));
         button.setBorder(BorderFactory.createCompoundBorder(
-                new LineBorder(background.darker(), 1),
-                BorderFactory.createEmptyBorder(7, 12, 7, 12)));
+                new LineBorder(buttonBackground.darker(), 1),
+                new EmptyBorder(5, 10, 5, 10)));
+        button.getModel().addChangeListener(event -> {
+            javax.swing.ButtonModel model = button.getModel();
+            if (model.isPressed() && model.isArmed()) {
+                button.setBackground(darken(buttonBackground, 0.14));
+            } else if (model.isRollover()) {
+                button.setBackground(blend(buttonBackground, Color.WHITE, 0.12));
+            } else {
+                button.setBackground(buttonBackground);
+            }
+        });
     }
 
     private void updateTabColors(JTabbedPane tabs, int selectedIndex) {
@@ -648,6 +754,129 @@ public class PersonalTrackerFrame extends JFrame {
             boolean selected = i == selectedIndex;
             tabs.setBackgroundAt(i, selected ? SAGE_GREEN : FOREST_GREEN);
             tabs.setForegroundAt(i, selected ? FOREST_GREEN : WARM_IVORY);
+        }
+    }
+
+    private static Color blend(Color base, Color other, double amount) {
+        int red = (int) (base.getRed() * (1 - amount) + other.getRed() * amount);
+        int green = (int) (base.getGreen() * (1 - amount) + other.getGreen() * amount);
+        int blue = (int) (base.getBlue() * (1 - amount) + other.getBlue() * amount);
+        return new Color(red, green, blue);
+    }
+
+    private static Color darken(Color color, double amount) {
+        return blend(color, Color.BLACK, amount);
+    }
+
+    private static void installLookAndFeelDefaults() {
+        UIManager.put("Panel.background", WARM_IVORY);
+        UIManager.put("Label.foreground", CHARCOAL);
+        UIManager.put("Button.background", FOREST_GREEN);
+        UIManager.put("Button.foreground", WARM_IVORY);
+        UIManager.put("Button.select", SAGE_GREEN);
+        UIManager.put("Button.focus", MUTED_GOLD);
+        UIManager.put("TextField.background", PANEL_WHITE);
+        UIManager.put("TextField.foreground", CHARCOAL);
+        UIManager.put("TextField.caretForeground", FOREST_GREEN);
+        UIManager.put("TextField.selectionBackground", SAGE_GREEN);
+        UIManager.put("TextField.selectionForeground", FOREST_GREEN);
+        UIManager.put("TextArea.background", PANEL_WHITE);
+        UIManager.put("TextArea.foreground", CHARCOAL);
+        UIManager.put("TextArea.caretForeground", FOREST_GREEN);
+        UIManager.put("TextArea.selectionBackground", SAGE_GREEN);
+        UIManager.put("TextArea.selectionForeground", FOREST_GREEN);
+        UIManager.put("ComboBox.background", PANEL_WHITE);
+        UIManager.put("ComboBox.foreground", CHARCOAL);
+        UIManager.put("ComboBox.selectionBackground", SAGE_GREEN);
+        UIManager.put("ComboBox.selectionForeground", FOREST_GREEN);
+        UIManager.put("TabbedPane.background", FOREST_GREEN);
+        UIManager.put("TabbedPane.foreground", WARM_IVORY);
+        UIManager.put("TabbedPane.selected", SAGE_GREEN);
+        UIManager.put("TabbedPane.contentAreaColor", WARM_IVORY);
+        UIManager.put("Table.background", PANEL_WHITE);
+        UIManager.put("Table.foreground", CHARCOAL);
+        UIManager.put("Table.selectionBackground", SAGE_GREEN);
+        UIManager.put("Table.selectionForeground", FOREST_GREEN);
+        UIManager.put("Table.gridColor", BORDER_COLOR);
+        UIManager.put("TableHeader.background", SAGE_GREEN);
+        UIManager.put("TableHeader.foreground", FOREST_GREEN);
+        UIManager.put("ScrollPane.background", WARM_IVORY);
+        UIManager.put("Viewport.background", PANEL_WHITE);
+        UIManager.put("OptionPane.background", WARM_IVORY);
+        UIManager.put("OptionPane.foreground", CHARCOAL);
+        UIManager.put("OptionPane.messageForeground", CHARCOAL);
+        UIManager.put("OptionPane.buttonArea.background", WARM_IVORY);
+        UIManager.put("OptionPane.messageArea.background", WARM_IVORY);
+    }
+
+    private final class FinanceCellRenderer extends DefaultTableCellRenderer {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value,
+                boolean selected, boolean focused, int row, int column) {
+            super.getTableCellRendererComponent(
+                    table, value, selected, focused, row, column);
+            setFont(BODY_FONT);
+            setBorder(new EmptyBorder(3, 7, 3, 7));
+
+            int modelRow = table.convertRowIndexToModel(row);
+            boolean transactions = table.getModel() == transactionModel;
+            if (value instanceof Number) {
+                setText(money(((Number) value).doubleValue()));
+            }
+
+            if (selected) {
+                setBackground(SAGE_GREEN);
+                setForeground(FOREST_GREEN);
+                setBorder(new EmptyBorder(3, 7, 3, 7));
+            } else {
+                setBackground(row % 2 == 0 ? PANEL_WHITE : WARM_IVORY);
+                setForeground(CHARCOAL);
+                Color statusColor = null;
+                if (transactions) {
+                    String type = String.valueOf(table.getModel().getValueAt(modelRow, 1));
+                    if ("Income".equals(type) && (column == 1 || column == 5)) {
+                        statusColor = SUCCESS_GREEN;
+                    } else if ("Expense".equals(type) && (column == 1 || column == 5)) {
+                        statusColor = EXPENSE_RED;
+                    }
+                } else if (table.getModel() == categoryModel && column == 3) {
+                    double spent = ((Number) table.getModel()
+                            .getValueAt(modelRow, 3)).doubleValue();
+                    double limit = ((Number) table.getModel()
+                            .getValueAt(modelRow, 2)).doubleValue();
+                    if (spent > limit) {
+                        statusColor = EXPENSE_RED;
+                    } else if (spent >= limit * 0.8) {
+                        statusColor = WARNING_AMBER;
+                    }
+                } else if (table.getModel() == categoryModel && column == 4) {
+                    double remaining = ((Number) table.getModel()
+                            .getValueAt(modelRow, 4)).doubleValue();
+                    double limit = ((Number) table.getModel()
+                            .getValueAt(modelRow, 2)).doubleValue();
+                    if (remaining < 0) {
+                        statusColor = EXPENSE_RED;
+                    } else if (remaining <= limit * 0.2) {
+                        statusColor = WARNING_AMBER;
+                    } else {
+                        statusColor = SUCCESS_GREEN;
+                    }
+                }
+                setBorder(statusColor == null
+                        ? new EmptyBorder(3, 7, 3, 7)
+                        : BorderFactory.createCompoundBorder(
+                                BorderFactory.createMatteBorder(0, 3, 0, 0, statusColor),
+                                new EmptyBorder(3, 4, 3, 7)));
+            }
+
+            if (transactions ? column == 5 : column >= 2) {
+                setHorizontalAlignment(RIGHT);
+            } else {
+                setHorizontalAlignment(LEFT);
+            }
+            return this;
         }
     }
 }
