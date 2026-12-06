@@ -17,10 +17,6 @@ public class PersonalTrackerService {
         this.data = data;
     }
 
-    TrackerData getData() {
-        return data;
-    }
-
     User getUser() {
         return data.getUser();
     }

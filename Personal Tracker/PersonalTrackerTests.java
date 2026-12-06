@@ -2,11 +2,12 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
 import java.awt.Color;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.HashSet;
+import java.util.Scanner;
 import java.util.Set;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -22,7 +23,8 @@ public class PersonalTrackerTests {
         testAmountValidation();
         testFinanceOperations();
         testNoSpendTracking();
-        testStorage();
+        testInMemoryData();
+        testConsoleWorkflow();
         testSwingNavigation();
         System.out.println("All Personal Tracker core tests passed.");
     }
@@ -108,30 +110,71 @@ public class PersonalTrackerTests {
                 "Recording an expense should clear that no-spend date.");
     }
 
-    private static void testStorage() throws Exception {
-        Path directory = Files.createTempDirectory("personal-tracker-test");
-        Path file = directory.resolve("tracker-data.ser");
+    private static void testInMemoryData() {
+        TrackerData firstRun = new TrackerData();
+        PersonalTrackerService firstService = new PersonalTrackerService(firstRun);
+        firstService.updateProfile("local-user", "Temporary User", "");
+        firstService.addCategory("Temporary", "", 25);
+
+        TrackerData nextRun = new TrackerData();
+        check("Personal Tracker User".equals(nextRun.getUser().getName()),
+                "A new application run should have a fresh profile.");
+        check(nextRun.getCategories().isEmpty(),
+                "A new application run should have no previous categories.");
+        check(nextRun.getAccount().getTransactions().isEmpty(),
+                "A new application run should have no previous transactions.");
+        check(nextRun.getNoSpendDays().isEmpty(),
+                "A new application run should have no previous no-spend dates.");
+    }
+
+    private static void testConsoleWorkflow() throws Exception {
+        PersonalTrackerService incomeService = new PersonalTrackerService(new TrackerData());
+        String incomeInput = "8\nabc\n0\n12.50\n"
+                + LocalDate.now() + "\nPart-time work\n0\n";
+        ByteArrayOutputStream incomeOutput = new ByteArrayOutputStream();
+        PersonalTrackerConsole incomeConsole = new PersonalTrackerConsole(
+                incomeService, new Scanner(incomeInput),
+                new PrintStream(incomeOutput, true, "UTF-8"));
+        incomeConsole.run();
+        check(incomeService.getTransactions().size() == 1,
+                "Console should record income after invalid amounts are corrected.");
+        close(incomeService.getTransactions().get(0).getAmount(), 12.50,
+                "Console income amount");
+        check(incomeOutput.toString("UTF-8").contains("Enter a valid number."),
+                "Console should explain non-numeric amount input.");
+        check(incomeOutput.toString("UTF-8").contains("Enter a number greater than zero."),
+                "Console should reject zero amounts.");
+
+        PersonalTrackerService expenseService = new PersonalTrackerService(new TrackerData());
+        Category category = expenseService.addCategory("Food", "", 100);
+        String expenseInput = "9\n-5\n20.25\n" + LocalDate.now()
+                + "\nLunch\n1\n3\n0\n";
+        ByteArrayOutputStream expenseOutput = new ByteArrayOutputStream();
+        PersonalTrackerConsole expenseConsole = new PersonalTrackerConsole(
+                expenseService, new Scanner(expenseInput),
+                new PrintStream(expenseOutput, true, "UTF-8"));
+        expenseConsole.run();
+        check(expenseService.getTransactions().size() == 1,
+                "Console should record an expense after a negative amount is corrected.");
+        Transaction transaction = expenseService.getTransactions().get(0);
+        check(transaction instanceof ExpenseTransaction,
+                "Console expense workflow should create an expense subtype.");
+        check(category.equals(transaction.getCategory()),
+                "Console expense workflow should assign the selected category.");
+        check(((ExpenseTransaction) transaction).getReflection() == SpendingReflection.IMPULSE,
+                "Console expense workflow should record the selected reflection.");
+        check(expenseOutput.toString("UTF-8").contains("Enter a number greater than zero."),
+                "Console should reject negative amounts.");
+
+        PersonalTrackerService invalidTransactionService =
+                new PersonalTrackerService(new TrackerData());
         try {
-            TrackerData data = new TrackerData();
-            data.getUser().updateProfile("Stored User", "stored@example.com");
-            Category category = new Category("Saved", "", 50);
-            data.addCategory(category);
-            data.getAccount().addTransaction(new IncomeTransaction(
-                    500, LocalDate.now(), "Saved income"));
-            data.addNoSpendDay(LocalDate.now().minusDays(1));
-            TrackerStorage storage = new TrackerStorage(file);
-            storage.save(data);
-            TrackerData loaded = storage.load();
-            check("Stored User".equals(loaded.getUser().getName()),
-                    "Profile should survive saving and loading.");
-            check(loaded.getCategories().size() == 1, "Categories should survive persistence.");
-            check(loaded.getAccount().getTransactions().size() == 1,
-                    "Transactions should survive persistence.");
-            check(loaded.getNoSpendDays().size() == 1,
-                    "No-spend dates should survive persistence.");
-        } finally {
-            Files.deleteIfExists(file);
-            Files.deleteIfExists(directory);
+            invalidTransactionService.saveTransaction(null, "Income", 0,
+                    LocalDate.now(), "Invalid", null, null);
+            throw new AssertionError("Invalid transaction amount should not be accepted.");
+        } catch (InvalidAmountException expected) {
+            check(expected.getMessage() != null,
+                    "Invalid transaction amount should have an explanatory error.");
         }
     }
 
@@ -148,10 +191,7 @@ public class PersonalTrackerTests {
                 "Groceries", food.getId(), SpendingReflection.NECESSARY);
 
         SwingUtilities.invokeAndWait(() -> {
-            PersonalTrackerFrame frame = new PersonalTrackerFrame(
-                    service,
-                    new TrackerStorage(java.nio.file.Paths.get(
-                            System.getProperty("java.io.tmpdir"), "tracker-ui-test.ser")));
+            PersonalTrackerFrame frame = new PersonalTrackerFrame(service);
             JTabbedPane tabs = (JTabbedPane) frame.getContentPane().getComponent(0);
             String[] expectedTabs = {
                 "Dashboard", "Transactions", "Categories",
@@ -237,8 +277,8 @@ public class PersonalTrackerTests {
             addCategory.getModel().setPressed(true);
             Color pressedButton = addCategory.getBackground();
             check(!baseButton.equals(pressedButton), "Button pressed state changes color.");
-            addCategory.getModel().setPressed(false);
             addCategory.getModel().setArmed(false);
+            addCategory.getModel().setPressed(false);
 
             frame.dispose();
         });

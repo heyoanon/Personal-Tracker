@@ -1,12 +1,9 @@
-import java.io.Serializable;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-public class Account implements Serializable {
-    private static final long serialVersionUID = 1L;
-
+public class Account {
     private final List<Transaction> transactions = new ArrayList<>();
 
     public List<Transaction> getTransactions() {

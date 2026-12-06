@@ -1,8 +1,6 @@
 import java.time.LocalDate;
 
 public class ExpenseTransaction extends Transaction {
-    private static final long serialVersionUID = 1L;
-
     private final SpendingReflection reflection;
 
     public ExpenseTransaction(double amount, LocalDate date, String description, Category category,

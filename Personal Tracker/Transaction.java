@@ -1,10 +1,7 @@
-import java.io.Serializable;
 import java.time.LocalDate;
 import java.util.UUID;
 
-public abstract class Transaction implements Serializable {
-    private static final long serialVersionUID = 1L;
-
+public abstract class Transaction {
     private final String id;
     private final double amount;
     private final LocalDate date;

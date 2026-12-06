@@ -1,9 +1,6 @@
-import java.io.Serializable;
 import java.util.UUID;
 
-public class Category implements Serializable {
-    private static final long serialVersionUID = 1L;
-
+public class Category {
     private final String id;
     private String categoryName;
     private String description;

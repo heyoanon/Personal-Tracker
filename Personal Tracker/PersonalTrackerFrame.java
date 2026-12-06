@@ -50,7 +50,6 @@ public class PersonalTrackerFrame extends JFrame {
     }
 
     private final PersonalTrackerService service;
-    private final TrackerStorage storage;
     private final JComboBox<YearMonth> monthSelector = new JComboBox<>();
     private final JTextArea dashboardText = readOnlyArea();
     private final JTextArea reflectionText = readOnlyArea();
@@ -68,10 +67,9 @@ public class PersonalTrackerFrame extends JFrame {
     private final JTextField profileName = new JTextField();
     private final JTextField profileEmail = new JTextField();
 
-    public PersonalTrackerFrame(PersonalTrackerService service, TrackerStorage storage) {
+    public PersonalTrackerFrame(PersonalTrackerService service) {
         super("Personal Tracker");
         this.service = service;
-        this.storage = storage;
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setMinimumSize(new Dimension(760, 520));
         setSize(900, 620);
@@ -494,7 +492,6 @@ public class PersonalTrackerFrame extends JFrame {
     private boolean runChange(Change action) {
         try {
             action.run();
-            storage.save(service.getData());
             refreshAll();
             return true;
         } catch (Exception e) {

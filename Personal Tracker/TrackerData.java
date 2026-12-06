@@ -1,4 +1,3 @@
-import java.io.Serializable;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -6,9 +5,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-public class TrackerData implements Serializable {
-    private static final long serialVersionUID = 1L;
-
+public class TrackerData {
     private final User user = new User("local-user", "Personal Tracker User", "");
     private final Account account = new Account();
     private final List<Category> categories = new ArrayList<>();
